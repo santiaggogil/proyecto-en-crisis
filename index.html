@@ -130,6 +130,10 @@ details.doc{background:#132b27;border:1px solid var(--border);border-radius:14px
 .brow{display:grid;grid-template-columns:110px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin-top:8px}
 .avpick{font-size:84px;border:0;background:#173b2f;border-radius:50%;width:130px;height:130px;display:grid;place-items:center;margin:20px auto 6px;animation:pop .5s}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipt{border:1.5px solid #36584c;background:#17352e;color:var(--text);border-radius:99px;padding:8px 12px;font-size:13px;font-weight:700}.chipt.on{border-color:var(--green);background:#1c4835}
+.dsteps{display:grid;gap:7px;margin-top:10px}.dstep{display:grid;grid-template-columns:26px 1fr;gap:8px;align-items:start;font-size:13px}.dstep i{font-style:normal;text-align:center}.dstep small{display:block;color:var(--muted);font-size:11.5px}
+.dlog{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;max-height:240px;overflow:auto;margin-top:8px;display:grid;gap:2px}.dlog .dl span{color:var(--muted)}.dlog .ok{color:#9ff0c0}.dlog .bad{color:#ffb4a8}.dlog .warn{color:#ffe08a}
+.dres{display:grid;gap:8px;margin-top:12px}.dres .r{display:grid;grid-template-columns:26px 1fr;gap:8px;background:#112c25;border-radius:10px;padding:10px;font-size:13px}.dres .r small{display:block;color:var(--muted)}
+.hdiag .panel{max-width:760px;max-height:86vh;overflow:auto}table.att{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}table.att td,table.att th{padding:6px;border-bottom:1px solid #2a4a42;text-align:left}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:45;display:grid;place-items:center;padding:16px}.modal .panel{max-width:480px;width:100%}
 @media(max-width:900px){.lobby,.reveal,.homegrid{grid-template-columns:1fr}.joinbox{grid-template-columns:1fr;text-align:center}#qr{margin:0 auto}.qgrid{gap:20px}.hrow{grid-template-columns:130px 1fr 40px}}
 @media(max-width:420px){.ktile{min-height:92px}.ktile b{font-size:14.5px}.vbar{width:80px}}
@@ -174,7 +178,8 @@ const words=s=>String(s||'').trim().split(/\s+/).filter(w=>w.replace(/[^\p{L}\p{
 function normal(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z]/g,'')}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmt(ms){const s=Math.max(0,Math.ceil(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`}
-function peerOpts(){const o={debug:1};if(Q.get('peerHost')){o.host=Q.get('peerHost');o.port=Number(Q.get('peerPort')||443);o.path=Q.get('peerPath')||'/';o.secure=Q.get('peerSecure')!=='0'}return o}
+const ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478','turn:eu-0.turn.peerjs.com:3478?transport=tcp','turn:us-0.turn.peerjs.com:3478?transport=tcp'],username:'peerjs',credential:'peerjsp'}],sdpSemantics:'unified-plan'};
+function peerOpts(){const o={debug:1,config:ICE};if(Q.get('peerHost')){o.host=Q.get('peerHost');o.port=Number(Q.get('peerPort')||443);o.path=Q.get('peerPath')||'/';o.secure=Q.get('peerSecure')!=='0'}return o}
 function extraParams(){return ['peerHost','peerPort','peerPath','peerSecure'].filter(k=>Q.get(k)).map(k=>`&${k}=${encodeURIComponent(Q.get(k))}`).join('')}
 function baseURL(){return location.protocol==='file:'?location.href.split('?')[0]:location.origin+location.pathname}
 function publicBase(){let u='';try{u=localStorage.getItem('pec_public_url')||''}catch(e){}return u}
@@ -243,6 +248,7 @@ function renderHome(err){
    <button class="btn primary big full" style="margin-top:14px" data-go="host">Crear sala nueva</button>
    ${canResume?`<button class="btn full" style="margin-top:10px" data-go="resume">Reanudar sala ${esc(saved.code)} · ${Object.keys(saved.players||{}).length} jugadores</button>`:''}
    <ol class="steps muted"><li>Proyecta esta pantalla.</li><li>Los jugadores escanean el QR o escriben el código.</li><li>Inicia la partida: 6 rondas, marcador y podio.</li></ol></div></div>
+   <div class="center" style="margin-top:14px"><button class="btn ghost" data-go="diagpage">🩺 ¿Problemas para conectar? Probar conexión de este dispositivo</button></div>
    <details class="doc" style="margin-top:16px"><summary>Reglas y puntuación (máx. 103 puntos)</summary><div class="small" style="margin-top:10px;display:grid;gap:8px">
    <div class="rule"><b>Rondas:</b> Diagnóstico → Planificación → Crisis 1 → Crisis 2 → Defensa técnica → Enigma. Cada jugador o equipo recibe un proyecto distinto.</div>
    <div class="rule"><b>Ambiental (40):</b> 4 puntos por unidad de impacto neta reducida (máx. 10). Las crisis mal atendidas vuelven a subir el impacto.</div>
@@ -281,10 +287,14 @@ function hostOpen(){
   hostStatus='connecting';paintHostStatus();
   if(peer){try{peer.destroy()}catch(e){}}
   const pr=new Peer(PREFIX+room.code,peerOpts());peer=pr;
-  pr.on('open',()=>{if(peer!==pr)return;hostStatus='online';paintHostStatus()});
-  pr.on('connection',c=>{c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostConnClosed(c));c.on('error',()=>hostConnClosed(c))});
+  dlog('Abriendo sala en el servidor de conexión…');
+  pr.on('open',()=>{if(peer!==pr)return;hostStatus='online';dlog('✓ Sala abierta en el servidor (código '+room.code+')','ok');paintHostStatus();paintHostDiag()});
+  pr.on('connection',c=>{const md=c.metadata||{};const rec={id:String(c.peer).slice(0,8),at:new Date().toLocaleTimeString(),ts:Date.now(),ice:'new',open:false,name:String(md.name||'').slice(0,24),diag:!!md.diag};c._rec=rec;hostAttempts.unshift(rec);hostAttempts.length=Math.min(hostAttempts.length,60);dlog(`Intento de conexión entrante: ${rec.name||rec.id}${rec.diag?' · prueba de diagnóstico':''}`);
+    c.on('iceStateChanged',s=>{rec.ice=s;dlog(`Conexión ${rec.id}${rec.name?' ('+rec.name+')':''}: ${iceLabel(s)}`,s==='failed'?'bad':(s==='connected'||s==='completed')?'ok':'info');paintHostDiag()});
+    c.on('open',()=>{rec.open=true;paintHostDiag()});
+    c.on('data',m=>hostMsg(c,m));c.on('close',()=>hostConnClosed(c));c.on('error',err=>{dlog(`Error en conexión ${rec.id}: ${err&&err.type||err}`,'bad');hostConnClosed(c)});paintHostDiag()});
   pr.on('disconnected',()=>{if(peer!==pr||pr.destroyed)return;hostStatus='reconnecting';paintHostStatus();setTimeout(()=>{if(peer===pr&&!pr.destroyed&&pr.disconnected){try{pr.reconnect()}catch(e){hostOpen()}}},2000)});
-  pr.on('error',e=>{if(peer!==pr)return;
+  pr.on('error',e=>{if(peer!==pr)return;dlog('Error del anfitrión: '+e.type+(e.message?' · '+e.message:''),'bad');
     if(e.type==='unavailable-id'){if(room.phase==='lobby'&&!Object.values(room.players).some(p=>!p.bot)){room.code=genCode();saveRoom();renderHost();hostOpen()}else{hostStatus='waiting';paintHostStatus();setTimeout(()=>{if(peer===pr)hostOpen()},4000)}}
     else if(['network','server-error','socket-error','socket-closed','disconnected'].includes(e.type)){hostStatus='offline';paintHostStatus();setTimeout(()=>{if(peer===pr)hostOpen()},5000)}
     else if(e.type==='browser-incompatible'){toast('Este navegador no permite partidas en vivo. Usa Chrome, Edge o Firefox.')}});
@@ -293,7 +303,8 @@ function hostConnClosed(c){const pid=c._pid;if(pid&&conns[pid]===c){delete conns
 function send(c,o){try{if(c&&c.open)c.send(o)}catch(e){}}
 function hostMsg(c,m){
   if(!m||typeof m!=='object'||!room)return;
-  if(m.type==='hello'){
+  if(m.type==='ping'){send(c,{type:'pong',t:Date.now()});dlog('✓ Prueba de diagnóstico respondida ('+(c._rec?c._rec.id:'')+')','ok');return}
+  if(m.type==='hello'){if(c._rec){c._rec.name=String(m.name||'').slice(0,24);paintHostDiag()}
     const pid=String(m.pid||'').slice(0,40);if(!pid)return;let p=room.players[pid];
     if(!p){
       if(room.phase!=='lobby'){send(c,{type:'rejected',reason:'La partida ya comenzó. Espera la próxima.'});setTimeout(()=>{try{c.close()}catch(e){}},800);return}
@@ -393,10 +404,10 @@ function renderHost(){
   const crisis=room.phase==='question'&&ROUNDS[room.round].key.startsWith('crisis');document.body.classList.toggle('crisis-bg',crisis);
   const n=Object.keys(room.players).length;
   $('#app').innerHTML=`<div class="hbar"><div class="flex"><b style="font-size:17px">🌿 Proyecto <span class="green">en Crisis</span></b><span class="codechip">${room.code.slice(0,3)} ${room.code.slice(3)}</span><span class="small" id="hStatus"></span></div>
-   <div class="flex">${room.round>=0?`<span class="small muted">Ronda ${Math.min(room.round+1,6)} de 6</span>`:''}<button class="btn ghost" data-h="sound" title="Sonido">${soundOn?'🔊':'🔇'}</button><button class="btn" data-h="drawer">👥 Jugadores (<span id="hCount">${n}</span>)</button><button class="btn ghost" data-h="end">Cerrar sala</button></div></div>
-   <div class="hmain" id="hmain">${room.phase==='lobby'?hostLobby():room.phase==='question'?hostQuestion():room.phase==='reveal'?hostReveal():hostPodium()}</div><div id="drawer" class="drawer"></div>`;
+   <div class="flex">${room.round>=0?`<span class="small muted">Ronda ${Math.min(room.round+1,6)} de 6</span>`:''}<button class="btn ghost" data-h="sound" title="Sonido">${soundOn?'🔊':'🔇'}</button><button class="btn ghost" data-h="diag" title="Diagnóstico de conexión">🩺</button><button class="btn" data-h="drawer">👥 Jugadores (<span id="hCount">${n}</span>)</button><button class="btn ghost" data-h="end">Cerrar sala</button></div></div>
+   <div class="hmain" id="hmain">${room.phase==='lobby'?hostLobby():room.phase==='question'?hostQuestion():room.phase==='reveal'?hostReveal():hostPodium()}</div><div id="drawer" class="drawer"></div><div id="hdiag"></div>`;
   if(room.phase==='lobby')paintQR();
-  paintHostStatus();liveHost();paintTimer();renderDrawer();
+  paintHostStatus();liveHost();paintTimer();renderDrawer();paintHostDiag();
 }
 function paintHostStatus(){const el=$('#hStatus');if(!el)return;const s={online:['on','Sala abierta'],connecting:['','Abriendo sala…'],reconnecting:['','Reconectando…'],waiting:['','Recuperando el código…'],offline:['off','Sin conexión, reintentando…']}[hostStatus]||['',''];el.innerHTML=`<span class="dot ${s[0]}"></span>${s[1]}`}
 function paintQR(){const el=$('#qr');if(!el)return;if(!qrBase()){el.innerHTML='<div class="qrwait"><b>QR pendiente</b><span>Pega abajo el enlace público del juego</span></div>';return}try{const q=qrcode(0,'M');q.addData(joinURL(room.code));q.make();el.innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true})}catch(e){el.textContent='QR no disponible'}}
@@ -492,18 +503,19 @@ function playerStart(code,name){
   if(Q.get('sala')!==code)history.replaceState(null,'','?sala='+code+extraParams());
   renderConnecting();pConnect();
 }
-function renderConnecting(msg){$('#app').innerHTML=`<div class="pwrap"><div class="bigmsg"><div class="em">📡</div><h2>${msg||'Conectando con la sala…'}</h2><div class="spinner"></div><p class="muted small">Código ${esc(me.code)}</p><button class="btn ghost" style="margin-top:18px" data-p="leave">Cancelar</button></div></div>`}
+function renderConnecting(msg){pConnStart=Date.now();$('#app').innerHTML=`<div class="pwrap"><div class="bigmsg" style="padding-top:24px"><div class="em">📡</div><h2>${msg||'Conectando con la sala…'}</h2><div class="spinner"></div><p class="muted small">Código ${esc(me.code)}</p></div><div class="pcard"><div class="flex between"><b>Estado de la conexión</b><span class="tiny muted" id="pElapsed"></span></div><div id="pSteps" class="dsteps"></div><div id="pHint"></div><details class="doc" style="margin-top:10px"><summary>Registro técnico</summary><div id="dlog" class="dlog" data-n="40"></div></details><div class="flex" style="margin-top:12px"><button class="btn" data-go="diagrun" data-code="${esc(me.code)}">🩺 Probar mi conexión</button><button class="btn ghost" data-go="copydiag">Copiar diagnóstico</button><button class="btn ghost" data-p="leave">Cancelar</button></div><div id="diagOut"></div></div></div>`;paintPSteps()}
 function pConnect(){
-  clearTimeout(retryTimer);if(pstopped)return;pstatus='connecting';paintConn();
+  clearTimeout(retryTimer);if(pstopped)return;pstatus='connecting';paintConn();pAttempt++;PD.signal=null;PD.found=PD.fails?true:null;if(!PD.fails)PD.ice=null;dlog(`Intento ${pAttempt}: contactando el servidor de conexión…`);paintPSteps();
   const pr=new Peer(peerOpts());ppeer=pr;
-  pr.on('open',()=>{if(ppeer===pr)pDial()});
-  pr.on('error',e=>{if(ppeer!==pr)return;if(e.type==='peer-unavailable'&&!everJoined){pstopped=true;pKill();renderHome('No encontramos una partida con el código '+me.code+'. Revisa los números o confirma que la sala está abierta.');return}if(e.type==='browser-incompatible'){pstopped=true;renderHome('Este navegador no permite jugar en vivo. Prueba con Chrome o Safari actualizado.');return}pRetry()});
+  pr.on('open',id=>{if(ppeer!==pr)return;PD.signal=true;dlog('✓ Servidor de conexión OK','ok');paintPSteps();pDial()});
+  pr.on('error',e=>{if(ppeer!==pr)return;dlog('Error: '+e.type+(e.message?' · '+e.message:''),'bad');if(e.type==='peer-unavailable'){PD.found=false}else if(!PD.signal){PD.signal=false}paintPSteps();if(e.type==='peer-unavailable'&&!everJoined){pstopped=true;pKill();renderHome('No encontramos una partida con el código '+me.code+'. Revisa los números o confirma que la sala está abierta.');return}if(e.type==='browser-incompatible'){pstopped=true;renderHome('Este navegador no permite jugar en vivo. Prueba con Chrome o Safari actualizado.');return}pRetry()});
   pr.on('disconnected',()=>{if(ppeer===pr&&!pr.destroyed)pRetry()});
 }
 function pDial(){
-  const c=ppeer.connect(PREFIX+me.code,{reliable:true,serialization:'json'});pconn=c;
-  const to=setTimeout(()=>{if(pconn===c&&!c.open)pRetry()},15000);
-  c.on('open',()=>{clearTimeout(to);if(pconn!==c)return;pstatus='online';paintConn();c.send({type:'hello',pid:me.pid,name:me.name,avatar:me.avatar})});
+  const c=ppeer.connect(PREFIX+me.code,{reliable:true,serialization:'json',metadata:{name:me.name}});pconn=c;dlog('Buscando la sala '+me.code+'…');setTimeout(()=>{if(pconn===c&&PD.found==null&&!c.open){PD.found=true;paintPSteps()}},4000);
+  c.on('iceStateChanged',s=>{if(pconn!==c)return;PD.found=true;PD.ice=s;if(s==='failed')PD.fails++;dlog('Conexión directa con el docente: '+iceLabel(s),s==='failed'?'bad':(s==='connected'||s==='completed')?'ok':'info');paintPSteps()});
+  const to=setTimeout(()=>{if(pconn===c&&!c.open){PD.fails++;if(!PD.ice||PD.ice==='new'||PD.ice==='checking')PD.ice='timeout';dlog('La conexión directa no se estableció en 15 s (bloqueada). Se reintentará.','bad');paintPSteps();pRetry()}},15000);
+  c.on('open',()=>{clearTimeout(to);if(pconn!==c)return;PD.found=true;PD.ice=PD.ice||'connected';dlog('✓ Conectado a la sala','ok');pstatus='online';paintConn();c.send({type:'hello',pid:me.pid,name:me.name,avatar:me.avatar})});
   c.on('data',m=>{if(pconn===c)pMsg(m)});
   c.on('close',()=>{if(pconn===c)pRetry()});c.on('error',()=>{if(pconn===c)pRetry()});
 }
@@ -633,12 +645,109 @@ function pSubmit(){
   view.me.submitted=true;pRenderKey='';onView(view);
 }
 
+
+/* ================= diagnóstico de conexión ================= */
+const DLOG=[],PD={signal:null,found:null,ice:null,fails:0},hostAttempts=[];let pAttempt=0,pConnStart=0,lastDiagReport='';
+function dlog(msg,lvl='info'){DLOG.push({t:new Date().toLocaleTimeString(),msg,lvl});if(DLOG.length>400)DLOG.shift();const el=$('#dlog');if(el)el.innerHTML=dlogHTML(Number(el.dataset.n||40))}
+function dlogHTML(n){return DLOG.slice(-n).map(x=>`<div class="dl ${x.lvl}"><span>${x.t}</span> ${esc(x.msg)}</div>`).join('')}
+function iceLabel(s){return {timeout:'no se estableció (bloqueada)',new:'iniciando',checking:'negociando ruta…',connected:'conectada ✓',completed:'conectada ✓',failed:'FALLÓ (ruta bloqueada)',disconnected:'interrumpida',closed:'cerrada'}[s]||s}
+function browserName(){const u=navigator.userAgent;return /Edg\//.test(u)?'Edge':/OPR\//.test(u)?'Opera':/Firefox\//.test(u)?'Firefox':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Otro'}
+function paintPSteps(){
+  const el=$('#pSteps');if(!el)return;
+  const st=(v)=>v===true?'✅':v===false?'❌':'⏳';
+  const iceOk=PD.ice==='connected'||PD.ice==='completed';
+  el.innerHTML=[
+   [window.RTCPeerConnection?true:false,'Navegador compatible con conexiones en vivo',browserName()+(window.RTCPeerConnection?'':' · WebRTC desactivado')],
+   [PD.signal,'Servidor de conexión (código y QR)',PD.signal===false?'No responde: la red o el navegador lo bloquea':''],
+   [PD.found,`Sala ${me?me.code:''} encontrada`,PD.found===false?'No existe una sala abierta con ese código':''],
+   [PD.ice?(iceOk?true:(PD.ice==='failed'||PD.ice==='timeout')?false:null):(PD.fails?false:null),'Conexión directa con el equipo del docente',PD.ice?iceLabel(PD.ice):'']
+  ].map(([v,l,s])=>`<div class="dstep"><i>${st(v)}</i><span>${l}${s?`<small>${esc(s)}</small>`:''}</span></div>`).join('');
+  const hint=$('#pHint');if(hint){let h='';
+    if(PD.signal===false)h='No se logra contactar el servidor público de conexión (0.peerjs.com). Suele ser un firewall, antivirus, VPN o una política del navegador. Prueba otro navegador o red.';
+    else if(PD.found===false)h='El servidor funciona, pero no hay una sala abierta con ese código. Revisa los números y que la pantalla del docente diga «Sala abierta».';
+    else if(PD.ice==='failed'||PD.ice==='timeout'||PD.fails)h='La sala se encontró, pero <b>la conexión directa entre este equipo y el del docente está bloqueada</b>. Es típico de navegadores administrados por la institución (perfil «Centro educativo»), antivirus con firewall, VPN o extensiones de privacidad. Prueba: otro perfil de Chrome, Edge o Firefox, desactivar VPN/antivirus web. Usa «Probar mi conexión» para más detalle.';
+    hint.innerHTML=h?`<div class="rule ${PD.signal===false||PD.ice==='failed'||PD.ice==='timeout'||PD.fails?'bad':'warn'}" style="margin-top:10px">${h}</div>`:''}
+  const e=$('#pElapsed');if(e&&pConnStart)e.textContent=`intento ${pAttempt} · ${Math.round((Date.now()-pConnStart)/1000)} s`;
+}
+setInterval(()=>{if(role==='player'&&!everJoined)paintPSteps()},1000);
+function wait(ms){return new Promise(r=>setTimeout(r,ms))}
+function withTimeout(p,ms,label){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(label||'tiempo agotado')),ms))])}
+async function gatherCandidates(){
+  const pc=new RTCPeerConnection(ICE),types={host:0,srflx:0,prflx:0,relay:0},protos=new Set(),relayProto=new Set();
+  pc.createDataChannel('t');
+  const done=new Promise(res=>{pc.onicecandidate=e=>{if(!e.candidate){res();return}const c=e.candidate,ty=c.type||(/ typ (\w+)/.exec(c.candidate)||[])[1];if(ty&&ty in types)types[ty]++;const pr=(c.protocol||(/ (udp|tcp) /i.exec(c.candidate)||[])[1]||'').toLowerCase();if(pr)protos.add(pr);if(ty==='relay')relayProto.add(pr)};pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')res()}});
+  await pc.setLocalDescription(await pc.createOffer());
+  await Promise.race([done,wait(12000)]);pc.close();
+  return {types,protos:[...protos],relayProto:[...relayProto]};
+}
+async function runSelfTest(out,code){
+  if(!out)return;const R=[];const paint=(running)=>{const o=$('#diagOut')||out;o.innerHTML=`<div class="dres">${R.map(r=>`<div class="r"><i>${r.ok===true?'✅':r.ok===false?'❌':r.ok==='warn'?'⚠️':'⏳'}</i><span><b>${r.name}</b>${r.detail?`<small>${r.detail}</small>`:''}</span></div>`).join('')}${running?'<div class="spinner" style="width:26px;height:26px;border-width:4px;margin:6px auto"></div>':''}</div>`};
+  const add=(name)=>{const r={name,ok:null,detail:''};R.push(r);paint(true);return r};
+  dlog('— Prueba de conexión iniciada —');
+  const r1=add('Navegador');r1.ok=!!window.RTCPeerConnection;r1.detail=`${browserName()} · ${window.RTCPeerConnection?'WebRTC disponible':'WebRTC desactivado o no soportado'} · ${navigator.onLine?'en línea':'sin internet'}`;paint(true);
+  if(!r1.ok){paint(false);return finishReport(R)}
+  const r2=add('Servidor de conexión (código / QR)');let A=null,B=null;const t0=Date.now();
+  try{A=new Peer(peerOpts());await withTimeout(new Promise((res,rej)=>{A.on('open',res);A.on('error',rej)}),12000,'sin respuesta en 12 s');r2.ok=true;r2.detail=`Responde en ${Date.now()-t0} ms`}catch(e){r2.ok=false;r2.detail='No responde: '+(e.type||e.message)+'. Un firewall, antivirus o política del navegador bloquea 0.peerjs.com (puerto 443).'}
+  paint(true);
+  const r3=add('Rutas de red disponibles (STUN/TURN)');
+  try{const g=await gatherCandidates(),ty=g.types;r3.detail=`locales: ${ty.host} · públicas (STUN): ${ty.srflx} · retransmisión (TURN): ${ty.relay}${g.relayProto.length?' ['+g.relayProto.join('/')+']':''}`;
+    r3.ok=ty.srflx||ty.relay?true:(ty.host?'warn':false);
+    if(r3.ok==='warn')r3.detail+=' · Solo rutas locales: el tráfico UDP hacia internet está bloqueado; solo conectaría con equipos de la misma red.';
+    if(r3.ok===false)r3.detail+=' · El navegador no genera rutas: WebRTC está restringido por una política o extensión.';}
+  catch(e){r3.ok=false;r3.detail='Error: '+e.message}
+  paint(true);
+  if(r2.ok){const r4=add('Conexión de prueba en este dispositivo');
+    try{B=new Peer(peerOpts());await withTimeout(new Promise((res,rej)=>{B.on('open',res);B.on('error',rej)}),12000,'servidor sin respuesta');
+      let st='';const c=B.connect(A.id,{serialization:'json'});c.on('iceStateChanged',s=>st=s);
+      await withTimeout(new Promise((res,rej)=>{c.on('open',res);c.on('error',rej);A.on('error',rej)}),15000,'no se abrió en 15 s');r4.ok=true;r4.detail='El navegador sí puede abrir conexiones en vivo.'}
+    catch(e){r4.ok=false;r4.detail='Falló ('+(e.type||e.message)+'). El navegador bloquea las conexiones directas (política institucional, extensión o antivirus).'}
+    paint(true)}
+  if(code&&code.length===6&&r2.ok){const r5=add(`Conexión con la sala ${code}`);let C=null;
+    try{C=new Peer(peerOpts());await withTimeout(new Promise((res,rej)=>{C.on('open',res);C.on('error',rej)}),12000,'servidor sin respuesta');
+      const states=[];const t1=Date.now();
+      await withTimeout(new Promise((res,rej)=>{C.on('error',e=>rej(e));const c=C.connect(PREFIX+code,{serialization:'json',metadata:{diag:true}});c.on('iceStateChanged',s=>{states.push(s);if(s==='failed')rej(new Error('ruta bloqueada (ICE failed)'))});c.on('open',()=>c.send({type:'ping'}));c.on('data',m=>{if(m&&m.type==='pong')res()})}),20000,'sin respuesta de la sala en 20 s');
+      r5.ok=true;r5.detail=`La sala responde en ${Date.now()-t1} ms. ¡Este equipo puede jugar!`}
+    catch(e){r5.ok=false;r5.detail=(e.type==='peer-unavailable'?'No hay una sala abierta con ese código.':'Falló: '+(e.message||e.type))+(e.type==='peer-unavailable'?'':' · La sala existe pero no se puede llegar al equipo del docente desde aquí.')}
+    try{C&&C.destroy()}catch(e){}paint(true)}
+  try{A&&A.destroy()}catch(e){}try{B&&B.destroy()}catch(e){}
+  paint(false);finishReport(R);
+}
+function finishReport(R){
+  lastDiagReport=`PRUEBA DE CONEXIÓN · ${new Date().toLocaleString()}\n${navigator.userAgent}\n${R.map(r=>`[${r.ok===true?'OK':r.ok===false?'FALLA':'AVISO'}] ${r.name}: ${String(r.detail).replace(/<[^>]+>/g,'')}`).join('\n')}`;
+  R.forEach(r=>dlog(`${r.name}: ${r.ok===true?'OK':r.ok===false?'FALLA':'AVISO'}`,r.ok===true?'ok':r.ok===false?'bad':'warn'));
+}
+function copyDiag(){const txt=(lastDiagReport?lastDiagReport+'\n\n':'')+`REGISTRO (${role||'inicio'})\n${navigator.userAgent}\n${location.href}\n`+DLOG.map(x=>`${x.t} ${x.msg}`).join('\n')+(role==='host'&&hostAttempts.length?'\n\nINTENTOS ENTRANTES\n'+hostAttempts.map(a=>`${a.at} ${a.id} ${a.name||(a.diag?'(diagnóstico)':'')} ice=${a.ice} abierta=${a.open}`).join('\n'):'');
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Diagnóstico copiado. Pégalo en un mensaje.',true)).catch(()=>{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('Diagnóstico copiado.',true)}catch(e){toast('No se pudo copiar')}ta.remove()})}
+function renderDiagPage(code){
+  role=null;$('#app').innerHTML=`<div class="home"><div class="brand">PROYECTO EN CRISIS</div><h1 style="font-size:34px;margin:8px 0">🩺 Prueba de conexión</h1><p class="muted">Revisa si este dispositivo puede jugar en vivo. Si escribes el código de una sala abierta, también se prueba la conexión con el equipo del docente (sin entrar a la partida).</p>
+  <div class="panel" style="margin-top:16px"><div class="flex"><input type="text" id="diagCode" class="codein" style="max-width:260px;font-size:22px!important" inputmode="numeric" maxlength="6" placeholder="Código (opcional)" value="${esc(code||'')}"/><button class="btn primary big" data-go="diagrun">Iniciar prueba</button><button class="btn ghost" data-go="copydiag">Copiar resultado</button><button class="btn ghost" data-go="home">Volver</button></div><div id="diagOut"></div>
+  <details class="doc" style="margin-top:12px"><summary>Registro técnico</summary><div id="dlog" class="dlog" data-n="80">${dlogHTML(80)}</div></details></div>
+  <div class="panel" style="margin-top:14px"><h3>Cómo leer el resultado</h3><div class="fb small"><div class="rule"><b>Servidor de conexión ❌</b> → la red o el navegador bloquea 0.peerjs.com. Prueba otra red o navegador.</div><div class="rule"><b>Rutas de red ⚠️/❌</b> → el tráfico de conexión en vivo está restringido (firewall, VPN o política del navegador).</div><div class="rule"><b>Conexión de prueba ❌</b> → el propio navegador bloquea las conexiones en vivo: típico de perfiles administrados por la institución o extensiones de privacidad. Prueba otro perfil, Edge o Firefox.</div><div class="rule"><b>Conexión con la sala ❌ pero lo demás ✅</b> → el bloqueo está del lado del equipo del docente o entre las dos redes: corre la misma prueba en el equipo del docente.</div></div></div></div>`;
+}
+function attState(a){return a.open?'ok':(a.ice==='failed'||Date.now()-a.ts>20000)?'bad':'wait'}
+setInterval(()=>{if(role==='host'&&hostUI.diag&&hostAttempts.some(a=>!a.open&&!a.done)){hostAttempts.forEach(a=>{if(attState(a)!=='wait')a.done=true});paintHostDiag()}},3000);
+function paintHostDiag(){
+  const el=$('#hdiag');if(!el||role!=='host')return;if(!hostUI.diag){el.innerHTML='';return}
+  const keep=$('#diagOut')?$('#diagOut').innerHTML:'';const logOpen=!!el.querySelector('details[open]');
+  const fails=hostAttempts.filter(a=>attState(a)==='bad').length,oks=hostAttempts.filter(a=>a.open).length,badNames=[...new Set(hostAttempts.filter(a=>attState(a)==='bad'&&a.name&&!hostAttempts.some(b=>b.open&&b.name===a.name)).map(a=>a.name))];
+  el.innerHTML=`<div class="modal hdiag"><div class="panel"><div class="flex between"><h2>🩺 Diagnóstico de conexión</h2><button class="btn ghost" data-h="diag">✕</button></div>
+   <div class="stats" style="grid-template-columns:repeat(3,1fr)"><div class="stat"><small>Servidor</small><b style="font-size:18px">${hostStatus==='online'?'✅ Sala abierta':'⏳ '+hostStatus}</b></div><div class="stat"><small>Conexiones exitosas</small><b>${oks}</b></div><div class="stat"><small>Conexiones bloqueadas</small><b class="${fails?'red':''}">${fails}</b></div></div>
+   ${fails?`<div class="rule bad" style="margin-top:12px">Hay ${fails} intento(s) que <b>llegaron a la sala pero no pudieron conectarse</b>${badNames.length?' ('+badNames.map(esc).join(', ')+')':''}. El código funcionó; lo que se bloquea es la conexión directa entre ese dispositivo y este equipo. Pide a ese jugador abrir «🩺 Probar conexión» en la portada del juego, y corre aquí la prueba de este equipo.</div>`:''}
+   <h3 style="margin-top:14px">Intentos de conexión recibidos</h3>${hostAttempts.length?`<div style="overflow:auto"><table class="att"><tr><th>Hora</th><th>Dispositivo</th><th>Jugador</th><th>Ruta</th><th>Resultado</th></tr>${hostAttempts.map(a=>`<tr><td>${a.at}</td><td><code>${esc(a.id)}</code></td><td>${esc(a.name||(a.diag?'(prueba)':'—'))}</td><td>${esc(attState(a)==='bad'&&a.ice==='new'?'sin ruta (no inició)':iceLabel(a.ice))}</td><td>${attState(a)==='ok'?'<span class="green">✓ conectado</span>':attState(a)==='bad'?'<span class="red">✗ bloqueado</span>':'<span class="gold">… en curso</span>'}</td></tr>`).join('')}</table></div>`:'<p class="muted small">Todavía no ha llegado ningún intento. Si un jugador dice «Conectando…» y aquí no aparece nada, su dispositivo ni siquiera alcanza el servidor de conexión.</p>'}
+   <div class="flex" style="margin-top:14px"><button class="btn" data-go="diagrun" data-code="">Probar este equipo</button><button class="btn ghost" data-go="copydiag">Copiar diagnóstico</button></div><div id="diagOut">${keep}</div>
+   <details class="doc" style="margin-top:12px" ${logOpen?'open':''}><summary>Registro técnico</summary><div id="dlog" class="dlog" data-n="80">${dlogHTML(80)}</div></details></div></div>`;
+}
+
 /* ================= eventos ================= */
 document.addEventListener('click',e=>{
   const go=e.target.closest('[data-go]');
   if(go){const a=go.dataset.go;
     if(a==='host'){AC=AC||new(window.AudioContext||window.webkitAudioContext)();hostStart(false)}
     else if(a==='resume'){AC=AC||new(window.AudioContext||window.webkitAudioContext)();hostStart(true)}
+    else if(a==='diagpage'){renderDiagPage()}
+    else if(a==='diagrun'){const ci=$('#diagCode');runSelfTest($('#diagOut'),ci?ci.value.replace(/\D/g,''):(go.dataset.code||''))}
+    else if(a==='copydiag'){copyDiag()}
+    else if(a==='home'){renderHome()}
     else if(a==='join'){const code=($('#hCode').value||'').replace(/\D/g,''),name=$('#hName').value.trim();if(code.length!==6)return toast('El código tiene 6 números.');if(!name)return toast('Escribe tu nombre o el de tu equipo.');sessionStorage.removeItem('pec_player');playerStart(code,name)}
     return}
   const h=e.target.closest('[data-h]');
@@ -649,7 +758,7 @@ document.addEventListener('click',e=>{
     case 'mode':room.mode=h.dataset.v;saveRoom();renderHost();broadcast();break;
     case 'music':musicOn=!musicOn;music(musicOn);h.textContent=musicOn?'🎵 Música: sí':'🎵 Música: no';break;
     case 'sound':soundOn=!soundOn;if(!soundOn)music(false);else if(musicOn&&room.phase==='lobby')music(true);h.textContent=soundOn?'🔊':'🔇';break;
-    case 'bot':addBot();break;case 'drawer':hostUI.drawer=!hostUI.drawer;renderDrawer();break;
+    case 'bot':addBot();break;case 'drawer':hostUI.drawer=!hostUI.drawer;renderDrawer();break;case 'diag':hostUI.diag=!hostUI.diag;paintHostDiag();break;
     case 'kick':kick(h.dataset.pid);break;case 'end':endRoom();break;
     case 'csv':exportCSV();break;case 'json':download(`sala_${room.code}.json`,JSON.stringify(room,null,2),'application/json');break;
     case 'confetti':confetti();sfx.fanfare();break;
@@ -692,6 +801,7 @@ window.addEventListener('beforeunload',e=>{if(role==='host'&&room&&room.phase!==
   const code=(Q.get('sala')||'').replace(/\D/g,'');
   let saved=null;try{saved=JSON.parse(sessionStorage.getItem('pec_player'))}catch(e){}
   if(code.length===6&&saved&&saved.code===code){playerStart(code,saved.name);return}
+  if(Q.get('diag')){renderDiagPage(code);return}
   renderHome();
   if(code.length===6){const n=$('#hName');n&&n.focus()}
 })();
